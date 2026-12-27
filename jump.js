@@ -24,11 +24,11 @@ export function jumpKeyUX() {
       }
     }
 
-    let tries = 0
     let finding
 
     function jump(from) {
       clearInterval(finding)
+      let tries = 0
       let ariaControls = from.getAttribute('aria-controls')
       finding = setInterval(() => {
         if (tries++ > 50) {

@@ -192,3 +192,49 @@ test('fires event on jump', async () => {
   await setTimeout(50)
   equal(jumped, 1)
 })
+
+test('does not limit the number of jumps', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  let window = new JSDOM().window
+  startKeyUX(window, [jumpKeyUX()])
+  window.document.body.innerHTML =
+    '<a id="step1" href="#" aria-controls="step2"></a>' +
+    '<div id="step2"><button></button></div>'
+
+  let step1 = window.document.querySelector<HTMLElement>('#step1')!
+  let step2button = window.document.querySelector('#step2 button')!
+
+  for (let i = 0; i < 100; i++) {
+    step1.focus()
+    keyboardClick(window, step1)
+    t.mock.timers.tick(50)
+    equal(window.document.activeElement, step2button)
+  }
+})
+
+test('jumps after previous area was not found', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  let window = new JSDOM().window
+  startKeyUX(window, [jumpKeyUX()])
+  window.document.body.innerHTML =
+    '<a id="step1" href="#" aria-controls="step2"></a>'
+
+  let step1 = window.document.querySelector<HTMLElement>('#step1')!
+  step1.focus()
+  keyboardClick(window, step1)
+  t.mock.timers.tick(10_000)
+
+  step1.insertAdjacentHTML(
+    'afterend',
+    '<div id="step2"><button></button></div>'
+  )
+  t.mock.timers.tick(10_000)
+  equal(window.document.activeElement, step1)
+
+  keyboardClick(window, step1)
+  t.mock.timers.tick(50)
+  equal(
+    window.document.activeElement,
+    window.document.querySelector('#step2 button')
+  )
+})
