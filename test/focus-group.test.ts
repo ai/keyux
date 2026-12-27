@@ -62,6 +62,34 @@ describe('focus-group', () => {
     equal(window.document.activeElement, items[0])
   })
 
+  test('keeps item reachable by Tab', () => {
+    let window = new JSDOM().window
+    startKeyUX(window, [focusGroupKeyUX()])
+
+    window.document.body.innerHTML =
+      '<nav role="menu">' +
+      '<a href="#" role="menuitem" tabindex="0">Home</a>' +
+      '<a href="#" role="menuitem" tabindex="-1">About</a>' +
+      '</nav>' +
+      '<div role="menu">' +
+      '<a href="#" role="menuitem" tabindex="0">Single</a>' +
+      '</div>'
+    let items = window.document.querySelectorAll('a')
+
+    items[1]!.focus()
+    equal(items[0]!.tabIndex, -1)
+    equal(items[1]!.tabIndex, 0)
+
+    press(window, 'End')
+    equal(window.document.activeElement, items[1])
+    equal(items[1]!.tabIndex, 0)
+
+    items[2]!.focus()
+    press(window, 'ArrowDown')
+    equal(window.document.activeElement, items[2])
+    equal(items[2]!.tabIndex, 0)
+  })
+
   test('stops tacking on loosing focus', () => {
     let window = new JSDOM().window
     startKeyUX(window, [focusGroupKeyUX()])

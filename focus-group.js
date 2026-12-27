@@ -6,12 +6,6 @@ const ROLES = {
   tab: ['tablist']
 }
 
-function focus(current, next) {
-  next.tabIndex = 0
-  next.focus()
-  current.tabIndex = -1
-}
-
 function findGroupNodeByEventTarget(target) {
   let itemRole = target.role || target.type || target.tagName
   if (!itemRole) return null
@@ -100,16 +94,16 @@ export function focusGroupKeyUX(options) {
 
       if (event.key === nextKey) {
         event.preventDefault()
-        focus(event.target, items[index + 1] || items[0])
+        ;(items[index + 1] || items[0]).focus()
       } else if (event.key === prevKey) {
         event.preventDefault()
-        focus(event.target, items[index - 1] || items[items.length - 1])
+        ;(items[index - 1] || items.at(-1)).focus()
       } else if (event.key === 'Home') {
         event.preventDefault()
-        focus(event.target, items[0])
+        items[0].focus()
       } else if (event.key === 'End') {
         event.preventDefault()
-        focus(event.target, items[items.length - 1])
+        items.at(-1).focus()
       } else if (event.key.length === 1 && group.role !== 'tablist') {
         if (event.timeStamp - lastTyped <= typingDelayMs) {
           searchPrefix += event.key.toLowerCase()
@@ -126,7 +120,7 @@ export function focusGroupKeyUX(options) {
         })
         if (found) {
           event.preventDefault()
-          focus(event.target, found)
+          found.focus()
         }
       }
     }
@@ -149,6 +143,7 @@ export function focusGroupKeyUX(options) {
             item.setAttribute('tabindex', -1)
           }
         }
+        if (event.target.tabIndex < 0) event.target.tabIndex = 0
       } else if (inGroup) {
         stop()
       }
