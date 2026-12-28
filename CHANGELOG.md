@@ -2,6 +2,11 @@
 
 This project adheres to [Semantic Versioning](http://semver.org/).
 
+## 0.12.1
+
+- Added `Escape` hotkey support for close button of dialogs.
+- Fixed focus moving on holding <kbd>Esc</kbd>.
+
 ## 0.12.0
 
 - Added `columnsKeyUX()` to move between columns by `←` and `→`.
