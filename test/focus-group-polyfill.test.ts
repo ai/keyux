@@ -1,6 +1,7 @@
 import { JSDOM } from 'jsdom'
 import { equal } from 'node:assert'
 import { describe, test } from 'node:test'
+import { setTimeout } from 'node:timers/promises'
 
 import { focusGroupKeyUX, focusGroupPolyfill, startKeyUX } from '../index.js'
 import { press } from './utils.ts'
@@ -494,5 +495,134 @@ describe('focus-group-polyfill', () => {
 
     press(window, 'ArrowLeft')
     equal(window.document.activeElement, fgItems[0])
+  })
+
+  test('moves focus between cards with links inside', () => {
+    let window = new JSDOM().window
+    startKeyUX(window, [focusGroupPolyfill()])
+    window.document.body.innerHTML =
+      '<ul focusgroup="toolbar block">' +
+      '<li tabindex="0"><a href="#" tabindex="-1">1</a></li>' +
+      '<li tabindex="0"><a href="#" tabindex="-1">2</a></li>' +
+      '</ul>'
+    let cards = window.document.querySelectorAll('li')
+    let links = window.document.querySelectorAll('a')
+    function stops(): string {
+      return [...window.document.querySelectorAll('li, a')]
+        .map(i => i.getAttribute('tabindex'))
+        .join(' ')
+    }
+
+    cards[0]!.focus()
+    equal(stops(), '0 -1 -1 -1')
+
+    press(window, 'ArrowDown')
+    equal(window.document.activeElement, cards[1])
+    equal(stops(), '-1 -1 0 -1')
+
+    press(window, 'ArrowDown')
+    equal(window.document.activeElement, cards[1])
+
+    press(window, { altKey: true, key: 'ArrowUp' })
+    equal(window.document.activeElement, cards[1])
+
+    links[0]!.focus()
+    equal(stops(), '0 -1 -1 -1')
+
+    press(window, 'ArrowDown')
+    equal(window.document.activeElement, links[0])
+  })
+
+  test('keeps Tab stop on list changes', async () => {
+    let window = new JSDOM().window
+    startKeyUX(window, [focusGroupPolyfill()])
+    window.document.body.innerHTML =
+      '<ul focusgroup="toolbar block">' +
+      '<li tabindex="0">1</li><li tabindex="0">2</li>' +
+      '</ul>'
+    let list = window.document.querySelector('ul')!
+    list.querySelector('li')!.focus()
+
+    list.insertAdjacentHTML('beforeend', '<li tabindex="0">3</li>')
+    await setTimeout(1)
+    equal(
+      list.innerHTML,
+      '<li tabindex="0">1</li><li tabindex="-1">2</li><li tabindex="-1">3</li>'
+    )
+
+    list.querySelector('li')!.remove()
+    await setTimeout(1)
+    equal(list.innerHTML, '<li tabindex="0">2</li><li tabindex="-1">3</li>')
+  })
+
+  test('uses default options of behavior', () => {
+    let window = new JSDOM().window
+    startKeyUX(window, [focusGroupPolyfill()])
+    window.document.body.innerHTML =
+      '<div focusgroup="menu"><a href="#">1</a><a href="#">2</a></div>' +
+      '<div focusgroup="menu nowrap"><a href="#">3</a><a href="#">4</a></div>' +
+      '<div focusgroup="listbox"><a href="#">5</a><a href="#">6</a></div>'
+    let items = window.document.querySelectorAll('a')
+
+    items[0]!.focus()
+    press(window, 'ArrowRight')
+    equal(window.document.activeElement, items[0])
+    press(window, 'ArrowUp')
+    equal(window.document.activeElement, items[1])
+
+    items[2]!.focus()
+    press(window, 'ArrowUp')
+    equal(window.document.activeElement, items[2])
+
+    items[4]!.focus()
+    press(window, 'ArrowRight')
+    equal(window.document.activeElement, items[5])
+    press(window, 'ArrowUp')
+    equal(window.document.activeElement, items[4])
+  })
+
+  test('does not take arrows from text fields', () => {
+    let window = new JSDOM().window
+    startKeyUX(window, [focusGroupPolyfill()])
+    window.document.body.innerHTML =
+      '<div focusgroup="toolbar"><input><button>1</button></div>'
+    let input = window.document.querySelector('input')!
+    input.focus()
+    press(window, 'ArrowRight')
+    equal(window.document.activeElement, input)
+  })
+
+  test('leaves supported groups to the browser', () => {
+    let window = new JSDOM().window
+    Object.defineProperty(window.HTMLElement.prototype, 'focusGroup', {
+      value: ''
+    })
+    startKeyUX(window, [focusGroupPolyfill()])
+    window.document.body.innerHTML =
+      '<div focusgroup="toolbar"><a href="#">1</a><a href="#">2</a></div>' +
+      '<div focusgroup="inline"><a href="#">3</a><a href="#">4</a></div>'
+    let items = window.document.querySelectorAll('a')
+
+    items[0]!.focus()
+    press(window, 'ArrowRight')
+    equal(window.document.activeElement, items[0])
+
+    items[2]!.focus()
+    press(window, 'ArrowRight')
+    equal(window.document.activeElement, items[3])
+  })
+
+  test('is not mixed with keyboard support of role', () => {
+    let window = new JSDOM().window
+    startKeyUX(window, [focusGroupKeyUX(), focusGroupPolyfill()])
+    window.document.body.innerHTML =
+      '<div role="toolbar" focusgroup="toolbar">' +
+      '<button type="button">1</button>' +
+      '<button type="button">2</button>' +
+      '<button type="button">3</button></div>'
+    let items = window.document.querySelectorAll('button')
+    items[0]!.focus()
+    press(window, 'ArrowRight')
+    equal(window.document.activeElement, items[1])
   })
 })

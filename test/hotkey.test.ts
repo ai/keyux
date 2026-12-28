@@ -1,5 +1,5 @@
-import { JSDOM } from 'jsdom'
-import { equal } from 'node:assert'
+import { type DOMWindow, JSDOM } from 'jsdom'
+import { deepEqual, equal } from 'node:assert'
 import { test } from 'node:test'
 import { setTimeout } from 'node:timers/promises'
 
@@ -441,4 +441,149 @@ test('puts focus to text inputs', async () => {
     window.document.activeElement,
     window.document.querySelector('textarea:first-of-type')
   )
+})
+
+function createCounter(html: string, platform?: string): [DOMWindow, string[]] {
+  let window = new JSDOM().window
+  if (platform) {
+    Object.defineProperty(window.navigator, 'platform', { value: platform })
+  }
+  startKeyUX(window, [hotkeyKeyUX()])
+  window.document.body.innerHTML = html
+  let clicked: string[] = []
+  for (let button of window.document.querySelectorAll('button')) {
+    button.addEventListener('click', () => {
+      clicked.push(button.getAttribute('aria-keyshortcuts')!)
+    })
+  }
+  return [window, clicked]
+}
+
+test('supports symbols typed with Shift', () => {
+  let [window, clicked] = createCounter(
+    '<button aria-keyshortcuts="="></button>' +
+      '<button aria-keyshortcuts="?"></button>' +
+      '<button aria-keyshortcuts="shift+!"></button>' +
+      '<button aria-keyshortcuts="b"></button>'
+  )
+  press(window, { code: 'Digit0', key: '=', shiftKey: true })
+  press(window, { code: 'Slash', key: '?', shiftKey: true })
+  press(window, { code: 'Digit1', key: '!', shiftKey: true })
+  press(window, { code: 'KeyB', key: 'B', shiftKey: true })
+  deepEqual(clicked, ['=', '?', 'shift+!'])
+})
+
+test('ignores held key', () => {
+  let [window, clicked] = createCounter(
+    '<button aria-keyshortcuts="b"></button>'
+  )
+  press(window, { key: 'b' })
+  press(window, { key: 'b', repeat: true })
+  deepEqual(clicked, ['b'])
+})
+
+test('finds data-keyux-hotkeys in parents', () => {
+  let [window, clicked] = createCounter(
+    '<div data-keyux-hotkeys="header">' +
+      '<header id="header" data-keyux-ignore-hotkeys>' +
+      '<button aria-keyshortcuts="b"></button>' +
+      '</header>' +
+      '<a href="#"></a>' +
+      '</div>'
+  )
+  press(window, { key: 'b' })
+  deepEqual(clicked, [])
+
+  window.document.querySelector('a')!.focus()
+  press(window, { key: 'b' })
+  deepEqual(clicked, ['b'])
+})
+
+test('detects letter on Mac by layout', async () => {
+  let window = new JSDOM().window
+  Object.defineProperty(window.navigator, 'platform', { value: 'MacIntel' })
+  Object.defineProperty(window.navigator, 'keyboard', {
+    value: { getLayoutMap: () => Promise.resolve(new Map([['KeyO', 'r']])) }
+  })
+  startKeyUX(window, [hotkeyKeyUX()])
+  window.document.body.innerHTML =
+    '<button aria-keyshortcuts="alt+r"></button>' +
+    '<button aria-keyshortcuts="alt+o"></button>'
+  let clicked = ''
+  for (let button of window.document.querySelectorAll('button')) {
+    button.addEventListener('click', () => {
+      clicked += button.getAttribute('aria-keyshortcuts')!
+    })
+  }
+  await setTimeout(1)
+
+  press(window, { altKey: true, code: 'KeyO', key: '®' })
+  equal(clicked, 'alt+r')
+
+  press(window, { code: 'KeyO', key: 'o' })
+  press(window, { altKey: true, code: 'KeyO', key: 'ø' })
+  equal(clicked, 'alt+ralt+o')
+})
+
+test('is ready for layout error', async () => {
+  let window = new JSDOM().window
+  Object.defineProperty(window.navigator, 'keyboard', {
+    value: { getLayoutMap: () => Promise.reject(new Error('No access')) }
+  })
+  startKeyUX(window, [hotkeyKeyUX()])
+  await setTimeout(1)
+})
+
+test('learns layout from typing on Mac', () => {
+  let [window, clicked] = createCounter(
+    '<input>' +
+      '<button aria-keyshortcuts="alt+l"></button>' +
+      '<button aria-keyshortcuts="alt+r"></button>' +
+      '<button aria-keyshortcuts="alt+o"></button>' +
+      '<button aria-keyshortcuts="alt+arrowdown"></button>',
+    'MacIntel'
+  )
+  let input = window.document.querySelector('input')!
+
+  press(window, { altKey: true, code: 'KeyL', key: '@' })
+  press(window, { altKey: true, code: 'KeyO', key: 'ø' })
+  deepEqual(clicked, ['alt+l', 'alt+o'])
+
+  press(window, { code: 'KeyO', key: 'r' }, input)
+  press(window, { altKey: true, code: 'KeyO', key: '®' })
+  press(window, { altKey: true, code: 'ArrowDown', key: 'ArrowDown' })
+  deepEqual(clicked, ['alt+l', 'alt+o', 'alt+r', 'alt+arrowdown'])
+})
+
+test('allows to type symbols by Option on Mac', () => {
+  let [window, clicked] = createCounter(
+    '<input>' +
+      '<button aria-keyshortcuts="alt+u"></button>' +
+      '<button aria-keyshortcuts="alt+enter"></button>' +
+      '<button aria-keyshortcuts="meta+k"></button>',
+    'MacIntel'
+  )
+  let input = window.document.querySelector('input')!
+  press(window, { altKey: true, code: 'KeyU', key: 'Dead' }, input)
+  deepEqual(clicked, [])
+
+  press(window, { altKey: true, code: 'Enter', key: 'Enter' }, input)
+  press(window, { code: 'KeyK', key: 'k', metaKey: true }, input)
+  deepEqual(clicked, ['alt+enter', 'meta+k'])
+})
+
+test('leaves letters in menu for search by name', () => {
+  let [window, clicked] = createCounter(
+    '<nav role="menu"><a href="#" role="menuitem">Item</a></nav>' +
+      '<button aria-keyshortcuts="?"></button>' +
+      '<button aria-keyshortcuts="r"></button>' +
+      '<button aria-keyshortcuts="1"></button>'
+  )
+  let item = window.document.querySelector('a')!
+  press(window, { code: 'KeyR', key: 'r' }, item)
+  press(window, { code: 'Digit1', key: '1' }, item)
+  deepEqual(clicked, [])
+
+  press(window, { code: 'Slash', key: '?', shiftKey: true }, item)
+  deepEqual(clicked, ['?'])
 })

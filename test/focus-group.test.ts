@@ -567,4 +567,25 @@ describe('focus-group', () => {
     press(window, 'Escape')
     equal(window.document.activeElement?.textContent, '1')
   })
+
+  test('ignores excluded items', () => {
+    let window = new JSDOM().window
+    startKeyUX(window, [focusGroupKeyUX()])
+    window.document.body.innerHTML =
+      '<nav role="menu">' +
+      '<button role="menuitem">1</button>' +
+      '<button role="menuitem" focusgroup="none">Close</button>' +
+      '<button role="menuitem">2</button>' +
+      '</nav>'
+    let items = window.document.querySelectorAll('button')
+    items[0]!.focus()
+    press(window, 'ArrowDown')
+    equal(window.document.activeElement, items[2])
+
+    items[1]!.click()
+    items[1]!.focus()
+    equal(items[2]!.tabIndex, 0)
+    press(window, 'ArrowDown')
+    equal(window.document.activeElement, items[1])
+  })
 })

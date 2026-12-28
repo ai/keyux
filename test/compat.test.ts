@@ -16,6 +16,8 @@ let [transformForward, transformReverse] = hotkeyMacCompat()
 test('applies hotkey compatibility for Mac platform', () => {
   equal(transformForward('meta+shift+b', MAC_WINDOW), 'ctrl+shift+b')
   equal(transformForward('meta+ctrl+shift+b', MAC_WINDOW), 'meta+ctrl+shift+b')
+  equal(transformForward('ctrl+k', MAC_WINDOW), false)
+  equal(transformForward('alt+k', MAC_WINDOW), 'alt+k')
 })
 
 test('applies hint compatibility for Mac platform', () => {

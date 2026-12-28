@@ -1,16 +1,20 @@
-function maybeApplyCompat(code, window, from, to) {
-  if (
-    window.navigator.platform.indexOf('Mac') === 0 &&
-    !code.includes('meta+ctrl')
-  ) {
-    return code.replace(from, to)
-  }
-  return code
+import { isMac } from './utils.js'
+
+function isBoth(code) {
+  return code.includes('meta+ctrl')
 }
 
 export function hotkeyMacCompat() {
   return [
-    (code, window) => maybeApplyCompat(code, window, 'meta', 'ctrl'),
-    (code, window) => maybeApplyCompat(code, window, 'ctrl', 'meta')
+    (code, window) => {
+      if (!isMac(window) || isBoth(code)) return code
+      // Real Ctrl on Mac is for text editing, like Ctrl+K
+      if (code.includes('ctrl+')) return false
+      return code.replace('meta+', 'ctrl+')
+    },
+    (code, window) => {
+      if (!isMac(window) || isBoth(code)) return code
+      return code.replace('ctrl+', 'meta+')
+    }
   ]
 }

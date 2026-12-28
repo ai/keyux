@@ -1,10 +1,7 @@
-const NON_ENGLISH_LAYOUT = /^[^\x00-\x7F]$/
+import { isJumpEnabled, jumpTo } from './jump.js'
+import { isMac, isTextField } from './utils.js'
 
-const IGNORE_INPUTS = {
-  checkbox: true,
-  file: true,
-  radio: true
-}
+const NON_ENGLISH_LAYOUT = /^[^\x00-\x7F]$/
 
 const CLICK_INPUTS = {
   button: true,
@@ -38,6 +35,11 @@ function findNonIgnored(activeElement, elements) {
   }
 }
 
+function findInArea(where, node, realCode) {
+  let area = node && where.getElementById(node.getAttribute('data-keyux-hotkeys'))
+  return area?.querySelector(`[aria-keyshortcuts="${realCode}" i]`)
+}
+
 function checkHotkey(window, code, transformers) {
   let realCode = code
   for (let [transform] of transformers) {
@@ -47,68 +49,102 @@ function checkHotkey(window, code, transformers) {
 
   let where = window.document
   let activeElement = where.activeElement
-
-  let areaId = activeElement.getAttribute('data-keyux-hotkeys')
-  if (areaId) {
-    let area = where.querySelector(`#${areaId}`)
-    if (area) {
-      let element = area.querySelector(`[aria-keyshortcuts="${realCode}" i]`)
-      if (element) return element
-    }
-  }
+  let selector = `[aria-keyshortcuts="${realCode}" i]`
 
   return (
-    findNonIgnored(
-      activeElement,
-      activeElement.querySelectorAll(`[aria-keyshortcuts="${realCode}" i]`)
-    ) ||
-    findNonIgnored(
-      where,
-      where.querySelectorAll(`[aria-keyshortcuts="${realCode}" i]`)
-    )
+    (activeElement.hasAttribute('data-keyux-hotkeys') &&
+      findInArea(where, activeElement, realCode)) ||
+    findNonIgnored(activeElement, activeElement.querySelectorAll(selector)) ||
+    findInArea(where, activeElement.closest('[data-keyux-hotkeys]'), realCode) ||
+    findNonIgnored(where, where.querySelectorAll(selector))
   )
 }
 
-function findHotKey(event, window, transformers) {
+function isSymbol(key) {
+  return key.length === 1 && key.toLowerCase() === key.toUpperCase()
+}
+
+function isTyping(event) {
+  return event.key.length === 1 || event.key === 'Dead'
+}
+
+function getCodes(event, mac, layout) {
   let prefix = ''
   if (event.metaKey) prefix += 'meta+'
   if (event.ctrlKey) prefix += 'ctrl+'
   if (event.altKey) prefix += 'alt+'
-  if (event.shiftKey) prefix += 'shift+'
+  let shift = event.shiftKey ? 'shift+' : ''
 
-  let code = prefix
-  code += KEY_REPLACERS[event.key] ?? event.key.toLowerCase()
+  let key = KEY_REPLACERS[event.key] ?? event.key.toLowerCase()
+  let enKey =
+    /^(Key.|Digit\d)$/.test(event.code) &&
+    event.code.replace(/^Key|^Digit/, '').toLowerCase()
 
-  let hotkey = checkHotkey(window, code, transformers)
-  if (
-    !hotkey &&
-    (event.key.length > 1 || NON_ENGLISH_LAYOUT.test(event.key)) &&
-    /^(Key.|Digit\d)$/.test(event.code)
-  ) {
-    let enKey = event.code.replace(/^Key|^Digit/, '').toLowerCase()
-    hotkey = checkHotkey(window, prefix + enKey, transformers)
+  // Option on Mac types a symbol instead of a letter
+  if (mac && event.altKey && isTyping(event)) {
+    return [prefix + shift + (layout[event.code] ?? (enKey || key))]
   }
 
-  return hotkey
+  let codes = [prefix + shift + key]
+  if (shift && isSymbol(event.key)) codes.push(prefix + key)
+  if (enKey && (event.key.length > 1 || NON_ENGLISH_LAYOUT.test(event.key))) {
+    codes.push(prefix + shift + enKey)
+  }
+  return codes
+}
+
+function findHotKey(event, window, transformers, layout) {
+  for (let code of getCodes(event, isMac(window), layout)) {
+    let hotkey = checkHotkey(window, code, transformers)
+    if (hotkey) return hotkey
+  }
 }
 
 export function hotkeyKeyUX(transformers = []) {
   return window => {
+    let layout = {}
+    window.navigator.keyboard?.getLayoutMap?.().then(
+      map => {
+        layout = { ...Object.fromEntries(map), ...layout }
+      },
+      () => {}
+    )
+
+    // Safari and Firefox do not tell the layout
+    function learnLayout(event) {
+      if (event.altKey || event.ctrlKey || event.metaKey) return
+      if (!/^[a-z]$/i.test(event.key)) return
+      let key = event.key.toLowerCase()
+      if (layout[event.code] && layout[event.code] !== key) layout = {}
+      layout[event.code] = key
+    }
+
     function keyDown(event) {
       if (event.isComposing) return
+      learnLayout(event)
       let isSpecialKey = event.ctrlKey || event.metaKey || event.altKey
-      let insideEditable =
-        event.target.isContentEditable ||
-        event.target.tagName === 'TEXTAREA' ||
-        (event.target.tagName === 'INPUT' && !IGNORE_INPUTS[event.target.type])
+      let insideEditable = isTextField(event.target)
       let insideFocusGroup = event.target.role === 'menuitem'
-      if (!isSpecialKey && (insideEditable || insideFocusGroup)) {
+      // Letters and digits find menu item by its name
+      let isSearch = insideFocusGroup && !/^[^\p{L}\p{N}\s]$/u.test(event.key)
+      if (!isSpecialKey && (insideEditable || isSearch)) {
         return
       }
-      let active = findHotKey(event, window, transformers)
+      if (
+        insideEditable &&
+        isMac(window) &&
+        event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        isTyping(event)
+      ) {
+        return
+      }
+      let active = findHotKey(event, window, transformers, layout)
       if (!active) return
       // Prevent default browser hotkey to avoid double actions
       event.preventDefault()
+      if (event.repeat) return
       if (
         active.tagName === 'TEXTAREA' ||
         (active.tagName === 'INPUT' && !CLICK_INPUTS[active.type])
@@ -118,6 +154,8 @@ export function hotkeyKeyUX(transformers = []) {
         })
       } else {
         active.click()
+        let next = active.getAttribute('aria-controls')
+        if (next && isJumpEnabled(window)) jumpTo(window, next)
       }
     }
 

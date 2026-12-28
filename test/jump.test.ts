@@ -3,7 +3,7 @@ import { equal } from 'node:assert'
 import { test } from 'node:test'
 import { setTimeout } from 'node:timers/promises'
 
-import { jumpKeyUX, startKeyUX } from '../index.js'
+import { hotkeyKeyUX, jumpKeyUX, jumpTo, startKeyUX } from '../index.js'
 import { keyboardClick, mouseClick, press } from './utils.ts'
 
 test('jumps to next area by click and back by escape', async () => {
@@ -237,4 +237,132 @@ test('jumps after previous area was not found', t => {
     window.document.activeElement,
     window.document.querySelector('#step2 button')
   )
+})
+
+test('waits for busy area', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  let window = new JSDOM().window
+  startKeyUX(window, [jumpKeyUX()])
+  window.document.body.innerHTML =
+    '<a id="step1" href="#" aria-controls="step2"></a>' +
+    '<div id="step2" aria-busy="true"><button></button></div>'
+
+  let step1 = window.document.querySelector<HTMLElement>('#step1')!
+  let step2 = window.document.querySelector('#step2')!
+  step1.focus()
+  keyboardClick(window, step1)
+  t.mock.timers.tick(10_000)
+  equal(window.document.activeElement, step1)
+
+  step2.setAttribute('aria-busy', 'false')
+  t.mock.timers.tick(50)
+  equal(window.document.activeElement, step2.querySelector('button'))
+})
+
+test('does not take focus back from user', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  let window = new JSDOM().window
+  startKeyUX(window, [jumpKeyUX()])
+  window.document.body.innerHTML =
+    '<a id="step1" href="#" aria-controls="step2"></a><a id="other" href="#"></a>' +
+    '<div id="step2"><button></button><input></div>'
+
+  let step1 = window.document.querySelector<HTMLElement>('#step1')!
+  let other = window.document.querySelector<HTMLElement>('#other')!
+  let input = window.document.querySelector('input')!
+  step1.focus()
+  keyboardClick(window, step1)
+  other.focus()
+  t.mock.timers.tick(100)
+  equal(window.document.activeElement, other)
+
+  step1.focus()
+  keyboardClick(window, step1)
+  input.focus()
+  t.mock.timers.tick(100)
+  equal(window.document.activeElement, input)
+
+  press(window, 'Escape')
+  equal(window.document.activeElement, step1)
+})
+
+test('allows to set where focus should go', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  let window = new JSDOM().window
+  startKeyUX(window, [jumpKeyUX()])
+  window.document.body.innerHTML =
+    '<div id="list"><a href="#"></a><ul data-keyux-jump>' +
+    '<li tabindex="-1"><a href="#" tabindex="-1"></a></li><li tabindex="0"></li>' +
+    '</ul></div>' +
+    '<div id="text"><a href="#"></a><p tabindex="-1" data-keyux-jump></p></div>' +
+    '<div id="empty"><a href="#"></a><ul data-keyux-jump></ul></div>'
+
+  jumpTo(window, 'list')
+  t.mock.timers.tick(50)
+  equal(
+    window.document.activeElement,
+    window.document.querySelector('li:last-child')
+  )
+
+  jumpTo(window, 'text')
+  t.mock.timers.tick(50)
+  equal(window.document.activeElement, window.document.querySelector('p'))
+
+  jumpTo(window, 'empty')
+  t.mock.timers.tick(50)
+  equal(
+    window.document.activeElement,
+    window.document.querySelector('#empty a')
+  )
+
+  press(window, 'Escape')
+  equal(window.document.activeElement, window.document.querySelector('p'))
+})
+
+test('jumps after hotkey', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  let window = new JSDOM().window
+  startKeyUX(window, [hotkeyKeyUX(), jumpKeyUX()])
+  window.document.body.innerHTML =
+    '<button id="step1" aria-keyshortcuts="alt+a" aria-controls="step2"></button>' +
+    '<div id="step2"><button></button></div>'
+
+  press(window, { altKey: true, key: 'a' })
+  t.mock.timers.tick(50)
+  equal(
+    window.document.activeElement,
+    window.document.querySelector('#step2 button')
+  )
+})
+
+test('does not jump after hotkey without jumpKeyUX', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  let window = new JSDOM().window
+  startKeyUX(window, [hotkeyKeyUX()])
+  window.document.body.innerHTML =
+    '<button id="step1" aria-keyshortcuts="alt+a" aria-controls="step2"></button>' +
+    '<div id="step2"><button></button></div>'
+
+  press(window, { altKey: true, key: 'a' })
+  t.mock.timers.tick(50)
+  equal(window.document.activeElement, window.document.body)
+})
+
+test('allows to prevent jump back', () => {
+  let window = new JSDOM().window
+  startKeyUX(window, [jumpKeyUX()])
+  window.document.body.innerHTML = '<button></button>'
+  let button = window.document.querySelector('button')!
+  button.addEventListener('keydown', e => {
+    e.preventDefault()
+  })
+  button.focus()
+  button.dispatchEvent(
+    new window.KeyboardEvent('keydown', {
+      bubbles: true,
+      cancelable: true,
+      key: 'Escape'
+    })
+  )
+  equal(window.document.activeElement, button)
 })

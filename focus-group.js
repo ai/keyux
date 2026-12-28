@@ -1,3 +1,6 @@
+import { addArrows, toTokens } from './arrows.js'
+import { getKeys } from './utils.js'
+
 const ROLES = {
   button: ['toolbar'],
   checkbox: ['toolbar'],
@@ -6,16 +9,20 @@ const ROLES = {
   tab: ['tablist']
 }
 
+function isExcluded(item) {
+  return item.getAttribute?.('focusgroup') === 'none'
+}
+
 function findGroupNodeByEventTarget(target) {
   let itemRole = target.role || target.type || target.tagName
-  if (!itemRole) return null
+  if (!itemRole || isExcluded(target)) return null
 
   let groupRoles = ROLES[itemRole.toLowerCase()]
   if (!groupRoles) return null
 
   for (let role of groupRoles) {
     let node = target.closest(`[role=${role}]`)
-    if (node) return node
+    if (node) return node.hasAttribute('focusgroup') ? null : node
   }
 }
 
@@ -26,7 +33,11 @@ function getItems(target, group) {
 
 function filterNested(allItems, group) {
   return Array.from(allItems).filter(item => {
-    if (item.disabled || item.getAttribute('aria-disabled') === 'true') {
+    if (
+      item.disabled ||
+      item.getAttribute('aria-disabled') === 'true' ||
+      isExcluded(item)
+    ) {
       return false
     }
 
@@ -62,6 +73,11 @@ function isHorizontalOrientation(group) {
   return role === 'menubar' || role === 'tablist' || role === 'toolbar'
 }
 
+export function getRoleAxis(node) {
+  let group = findGroupNodeByEventTarget(node)
+  return group && (isHorizontalOrientation(group) ? 'inline' : 'block')
+}
+
 export function focusGroupKeyUX(options) {
   return window => {
     let inGroup = false
@@ -80,17 +96,7 @@ export function focusGroupKeyUX(options) {
       let items = filterNested(allItems, group)
       let index = items.indexOf(event.target)
 
-      let nextKey = 'ArrowDown'
-      let prevKey = 'ArrowUp'
-      if (isHorizontalOrientation(group)) {
-        if (window.document.dir === 'rtl') {
-          nextKey = 'ArrowLeft'
-          prevKey = 'ArrowRight'
-        } else {
-          nextKey = 'ArrowRight'
-          prevKey = 'ArrowLeft'
-        }
-      }
+      let [prevKey, nextKey] = getKeys(window, getRoleAxis(event.target))
 
       if (event.key === nextKey) {
         event.preventDefault()
@@ -168,11 +174,20 @@ export function focusGroupKeyUX(options) {
       }
     }
 
+    let removeArrows = addArrows(window, focused => {
+      let group = findGroupNodeByEventTarget(focused)
+      if (!group) return []
+      let items = filterNested(getItems(focused, group), group)
+      if (items.length <= 1) return []
+      return toTokens(getKeys(window, getRoleAxis(focused)))
+    })
+
     window.addEventListener('click', click)
     window.addEventListener('focusin', focusIn)
     window.addEventListener('focusout', focusOut)
     return () => {
       stop()
+      removeArrows()
       window.removeEventListener('click', click)
       window.removeEventListener('focusin', focusIn)
       window.removeEventListener('focusout', focusOut)

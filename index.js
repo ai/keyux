@@ -1,11 +1,22 @@
+import { isMac } from './utils.js'
+
+export { focusArrowsKeyUX } from './arrows.js'
+export * from './columns.js'
 export * from './compat.js'
-export * from './focus-group-polyfill.js'
-export * from './focus-group.js'
+export { focusGroupPolyfill } from './focus-group-polyfill.js'
+export { focusGroupKeyUX } from './focus-group.js'
 export * from './hidden.js'
 export * from './hotkey.js'
-export * from './jump.js'
+export { jumpKeyUX, jumpTo } from './jump.js'
 export * from './overrides.js'
 export * from './press.js'
+
+const GLYPHS = {
+  arrowdown: '↓',
+  arrowleft: '←',
+  arrowright: '→',
+  arrowup: '↑'
+}
 
 export function startKeyUX(window, plugins) {
   let unbinds = plugins.map(plugin => plugin(window))
@@ -26,8 +37,10 @@ export function getHotKeyHint(window, code, transformers = []) {
   }
   let prettyParts = realCode
     .split('+')
-    .map(part => part[0].toUpperCase() + part.slice(1))
-  if (window.navigator.platform.indexOf('Mac') === 0) {
+    .map(part => {
+      return GLYPHS[part.toLowerCase()] ?? part[0].toUpperCase() + part.slice(1)
+    })
+  if (isMac(window)) {
     return prettyParts
       .join('')
       .replace(/(.*)Meta(.*)/, '⌘ $1$2')

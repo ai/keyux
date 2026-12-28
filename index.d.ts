@@ -114,6 +114,47 @@ export function pressKeyUX(className: string): KeyUXModule
 export function jumpKeyUX(interactives?: string): KeyUXModule
 
 /**
+ * Move focus into the element with this ID, like `jumpKeyUX` does on Enter.
+ * Use it when the area was opened by code. On Esc focus will jump back.
+ *
+ * ```js
+ * import { jumpTo } from 'keyux'
+ *
+ * openNextPage()
+ * jumpTo(window, 'page')
+ * ```
+ */
+export function jumpTo(window: MinimalWindow, id: string): void
+
+/**
+ * Tell in `data-keyux-arrows` attribute of `<html>` what arrows work
+ * on the focused element to show them to user by CSS.
+ *
+ * - `up`, `down`, `left`, `right` move inside the same menu or list.
+ * - `back` and `forward` move between areas from `columnsKeyUX()`.
+ *
+ * ```js
+ * import { focusArrowsKeyUX, focusGroupKeyUX, startKeyUX } from 'keyux'
+ *
+ * startKeyUX(window, [focusGroupKeyUX(), focusArrowsKeyUX()])
+ * ```
+ */
+export function focusArrowsKeyUX(): KeyUXModule
+
+/**
+ * Move focus between areas by left and right arrows.
+ *
+ * ```js
+ * import { columnsKeyUX, startKeyUX } from 'keyux'
+ *
+ * startKeyUX(window, [
+ *   columnsKeyUX(() => ['#menu', '#list', '#details'])
+ * ])
+ * ```
+ */
+export function columnsKeyUX(getColumns: () => string[]): KeyUXModule
+
+/**
  * Add support for `aria-hidden` block which can’t be archived by Tab,
  * only by jump from another block.
  *
@@ -203,5 +244,7 @@ export function hotkeyOverrides(overrides: HotkeyOverride): Transformer
 /**
  * Provides a transformer for Mac compatibility mode that can be used
  * with `hotkeyKeyUX()` and `getHotKeyHint()`.
+ *
+ * It replaces Ctrl with ⌘. Real Ctrl is left for text editing.
  */
 export function hotkeyMacCompat(): Transformer

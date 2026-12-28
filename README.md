@@ -46,7 +46,10 @@ https://github.com/user-attachments/assets/bcd78271-cf76-45a3-8beb-4f3cea69c143
   - [Tablist](#tablist)
   - [Toolbar](#toolbar)
 - [Focus Jumps](#focus-jumps)
+  - [Jump by Code](#jump-by-code)
   - [Nested Menu](#nested-menu)
+- [Columns](#columns)
+- [Focus Arrows](#focus-arrows)
 
 ---
 
@@ -114,6 +117,13 @@ import { hotkeyKeyUX, startKeyUX } from 'keyux'
 
 startKeyUX(window, [hotkeyKeyUX()])
 ```
+
+Symbols are compared by the typed character: `aria-keyshortcuts="?"` works
+on any keyboard layout, even if it needs <kbd>Shift</kbd>. Letters work on
+non-Latin layouts too.
+
+If the element with hotkey has `aria-controls` and you use `jumpKeyUX()`,
+focus will [jump](#focus-jumps) there.
 
 Hotkeys inside block with `inert` or `aria-hidden` attribute will be ignored.
 You can use it, to disable page’s hotkeys when dialog is shown:
@@ -237,7 +247,8 @@ To implement it:
 ```
 
 If you have common panel with actions for focused item, you can use
-`data-keyux-hotkeys` with ID of item’s panel.
+`data-keyux-hotkeys` with ID of item’s panel. It also works for everything
+inside the element with `data-keyux-hotkeys`.
 
 ```js
 <ul>
@@ -267,7 +278,8 @@ getHotKeyHint(window, 'ctrl+b', [mac]) // Ctrl+B on Windows/Linux and ⌘+b on M
 ```
 
 Hotkeys pressed with the <kbd>Meta</kbd> modifier will work as if
-the <kbd>Ctrl</kbd> modifier was pressed.
+the <kbd>Ctrl</kbd> modifier was pressed. Real <kbd>Ctrl</kbd> will not call
+these hotkeys, since Mac uses it for text editing.
 
 ## Focus Groups
 
@@ -277,25 +289,35 @@ don’t have quick navigation).
 
 ### `focusgroup` attribute
 
-Key UX has limited polyfill for [`focusgroup` attribute](https://open-ui.org/components/focusgroup.explainer/) to mark groups where user will move `:focus`
-by arrows.
+Key UX has polyfill for [`focusgroup` attribute](https://open-ui.org/components/focusgroup.explainer/) to mark groups where user will move `:focus`
+by arrows. It does nothing if the browser supports the attribute.
 
 ```html
-<div focusgroup>
+<div focusgroup="toolbar">
   <button type="button">Copy</button>
   <button type="button">Paste</button>
   <button type="button">Cut</button>
 </div>
 ```
 
-Key UX supports (you can combine these features):
+Start with behavior: `toolbar`, `tablist`, `radiogroup`, `listbox`, `menu`,
+or `menubar`. Browsers ignore the attribute without it. Then you can add:
 
-- `focusgroup="block"` for vertical arrows.
-- `focusgroup="no-memory"` to not restore last focus position.
-- `focusgroup="wrap"` enables cyclic focus movement within a group.
-- `focusgroup="none"` excludes element from arrow key navigation.
+- `inline` or `block` for horizontal or vertical arrows.
+- `wrap` or `nowrap` for cyclic focus movement within a group.
+- `nomemory` to not restore last focus position.
 
-Key UX doesn’t support `grid` feature.
+`focusgroup="none"` excludes element from arrow key navigation.
+
+Items can be any focusable elements. If they have own links and buttons,
+hide them from the group by `tabindex="-1"`:
+
+```html
+<ul focusgroup="toolbar block">
+  <li tabindex="0">Post 1 <button tabindex="-1">Like</button></li>
+  <li tabindex="0">Post 2 <button tabindex="-1">Like</button></li>
+</ul>
+```
 
 To enable this feature, call `focusGroupPolyfill`.
 
@@ -318,6 +340,8 @@ with arrow navigation.
   <a href="/contacts" role="menuitem">Contacts</a>
 </nav>
 ```
+
+Arrows skip items with `focusgroup="none"`.
 
 Users will use <kbd>Tab</kbd> to get inside the menu, and will use either
 arrows or <kbd>Home</kbd>,
@@ -455,6 +479,32 @@ import { focusGroupKeyUX, jumpKeyUX } from 'keyux'
 startKeyUX(window, [focusGroupKeyUX(), jumpKeyUX()])
 ```
 
+Focus goes to the first interactive element. Set `data-keyux-jump` to choose
+another place: a list to put focus on its item, or an element with `tabindex`.
+
+```html
+<main id="page">
+  <a href="/settings">Settings</a>
+  <ul data-keyux-jump>
+    <li tabindex="0">Post 1</li>
+  </ul>
+</main>
+```
+
+If the content is still loading, set `aria-busy="true"` to the area.
+KeyUX will wait for the end of loading.
+
+### Jump by Code
+
+If the area was opened not by a link or a button, call `jumpTo`:
+
+```js
+import { jumpTo } from 'keyux'
+
+openNextPage()
+jumpTo(window, 'page')
+```
+
 ### Nested Menu
 
 You can make nested menus with KeyUX with `aria-controls`
@@ -485,4 +535,72 @@ To enable this feature, call `hiddenKeyUX`.
 import { focusGroupKeyUX, jumpKeyUX, hiddenKeyUX } from 'keyux'
 
 startKeyUX(window, [focusGroupKeyUX(), jumpKeyUX(), hiddenKeyUX()])
+```
+
+## Columns
+
+If your app has a few columns, for instance, menu, list, and details, user
+can move between them by <kbd>←</kbd> and <kbd>→</kbd>.
+
+```js
+import { columnsKeyUX, focusGroupKeyUX, startKeyUX } from 'keyux'
+
+startKeyUX(window, [
+  focusGroupKeyUX(),
+  columnsKeyUX(() => ['#menu', '#list', '#details'])
+])
+```
+
+- <kbd>→</kbd> presses the focused link or button with `aria-controls`
+  or `aria-haspopup` and moves focus to the next column. For list items it
+  presses the element with `aria-keyshortcuts="enter"` inside.
+- <kbd>→</kbd> on the opened item (with `aria-current`) only moves focus.
+- <kbd>←</kbd> returns to the opened item or to the last focused element.
+
+Text fields, sliders, tabs, and other elements, which need these arrows,
+work as before.
+
+## Focus Arrows
+
+KeyUX can tell what arrows work on the focused element. You can show them
+to user by CSS:
+
+```js
+import { focusArrowsKeyUX, focusGroupKeyUX, startKeyUX } from 'keyux'
+
+startKeyUX(window, [focusGroupKeyUX(), focusArrowsKeyUX()])
+```
+
+KeyUX will set `data-keyux-arrows` attribute on `<html>`:
+
+```html
+<html data-keyux-arrows="up down back">
+```
+
+- `up`, `down`, `left`, `right` move inside the same menu or list.
+- `back` and `forward` move between [columns](#columns).
+
+Put the hint anywhere on the page and CSS will place it near the focus:
+
+```html
+<div class="arrow is-down" aria-hidden="true">↓</div>
+```
+
+```css
+:focus-visible {
+  anchor-name: --focus;
+}
+.arrow {
+  position: fixed;
+  position-anchor: --focus;
+  display: none;
+}
+.arrow.is-down {
+  position-area: bottom;
+  position-try-fallbacks: flip-block;
+
+  [data-keyux-arrows~='down'] & {
+    display: block;
+  }
+}
 ```
