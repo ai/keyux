@@ -103,7 +103,7 @@ export function jumpKeyUX() {
       if (ariaControls && event.key === 'Enter') {
         jumpTo(window, ariaControls)
       }
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !event.repeat) {
         clearInterval(state.finding)
         back()
       }

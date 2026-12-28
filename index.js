@@ -15,7 +15,8 @@ const GLYPHS = {
   arrowdown: '↓',
   arrowleft: '←',
   arrowright: '→',
-  arrowup: '↑'
+  arrowup: '↑',
+  escape: 'Esc'
 }
 
 export function startKeyUX(window, plugins) {

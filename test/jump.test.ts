@@ -335,6 +335,62 @@ test('jumps after hotkey', t => {
   )
 })
 
+test('closes dialog by hotkey and jumps back', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  let window = new JSDOM().window
+  startKeyUX(window, [hotkeyKeyUX(), jumpKeyUX()])
+  window.document.body.innerHTML =
+    '<nav role="menu"><a id="menu" href="#" role="menuitem" aria-controls="list">' +
+    '</a></nav><div id="list"><a href="#" aria-controls="popup"></a></div>'
+
+  let menu = window.document.querySelector<HTMLElement>('#menu')!
+  let link = window.document.querySelector<HTMLElement>('#list a')!
+  menu.focus()
+  keyboardClick(window, menu)
+  t.mock.timers.tick(50)
+  equal(window.document.activeElement, link)
+
+  function open(tag: string): void {
+    window.document.body.insertAdjacentHTML(
+      'beforeend',
+      `<${tag} id="popup" role="dialog" open><input>` +
+        `<button aria-keyshortcuts="Escape"></button></${tag}>`
+    )
+    let popup = window.document.querySelector('#popup')!
+    popup.querySelector('button')!.addEventListener('click', () => {
+      popup.remove()
+    })
+  }
+
+  for (let tag of ['dialog', 'div']) {
+    open(tag)
+    keyboardClick(window, link)
+    t.mock.timers.tick(50)
+    equal(
+      window.document.activeElement,
+      window.document.querySelector('#popup input')
+    )
+
+    press(window, { cancelable: true, key: 'Escape' })
+    equal(window.document.querySelector('#popup'), null)
+    equal(window.document.activeElement, link)
+
+    press(window, { cancelable: true, key: 'Escape', repeat: true })
+    equal(window.document.activeElement, link)
+  }
+
+  open('dialog')
+  press(window, { cancelable: true, key: 'Escape' })
+  equal(window.document.querySelector('#popup'), null)
+  equal(window.document.activeElement, link)
+
+  open('dialog')
+  menu.focus()
+  press(window, { cancelable: true, key: 'Escape' })
+  equal(window.document.querySelector('#popup'), null)
+  equal(window.document.activeElement, menu)
+})
+
 test('does not jump after hotkey without jumpKeyUX', t => {
   t.mock.timers.enable({ apis: ['setInterval'] })
   let window = new JSDOM().window

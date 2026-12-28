@@ -494,6 +494,29 @@ another place: a list to put focus on its item, or an element with `tabindex`.
 If the content is still loading, set `aria-busy="true"` to the area.
 KeyUX will wait for the end of loading.
 
+### Closing Dialogs
+
+Set <kbd>Esc</kbd> as a hotkey of the close button. KeyUX will click
+on it and return the focus to the place from which the dialog was opened.
+
+```html
+<dialog id="post" open>
+  <button aria-label="Close" aria-keyshortcuts="Escape">×</button>
+  …
+</dialog>
+```
+
+It works in text fields too. If the focus is outside of the dialog, <kbd>Esc</kbd>
+will close the dialog, but will not move the focus.
+
+You need both `hotkeyKeyUX` and `jumpKeyUX`.
+
+```js
+import { hotkeyKeyUX, jumpKeyUX } from 'keyux'
+
+startKeyUX(window, [hotkeyKeyUX(), jumpKeyUX()])
+```
+
 ### Jump by Code
 
 If the area was opened not by a link or a button, call `jumpTo`:

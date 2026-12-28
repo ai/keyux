@@ -37,6 +37,7 @@ test('makes hotkey hint prettier', () => {
   )
   equal(getHotKeyHint(window, 'alt+b', [hotkeyOverrides({ b: 'alt+b' })]), 'B')
   equal(getHotKeyHint(window, 'q', [hotkeyOverrides({ b: 'alt+b' })]), 'Q')
+  equal(getHotKeyHint(window, 'Escape'), 'Esc')
 })
 
 test('makes mac hotkey hint prettier', () => {

@@ -127,7 +127,8 @@ export function hotkeyKeyUX(transformers = []) {
       let insideFocusGroup = event.target.role === 'menuitem'
       // Letters and digits find menu item by its name
       let isSearch = insideFocusGroup && !/^[^\p{L}\p{N}\s]$/u.test(event.key)
-      if (!isSpecialKey && (insideEditable || isSearch)) {
+      let isEscape = event.key === 'Escape'
+      if (!isSpecialKey && !isEscape && (insideEditable || isSearch)) {
         return
       }
       if (
@@ -142,8 +143,12 @@ export function hotkeyKeyUX(transformers = []) {
       }
       let active = findHotKey(event, window, transformers, layout)
       if (!active) return
-      // Prevent default browser hotkey to avoid double actions
-      event.preventDefault()
+      let closesOwnDialog =
+        isEscape &&
+        active.closest('dialog, [role=dialog]')?.contains(event.target)
+      // Prevent default browser hotkey to avoid double actions,
+      // but jumpKeyUX must see Escape to return focus from the closed dialog
+      if (!closesOwnDialog) event.preventDefault()
       if (event.repeat) return
       if (
         active.tagName === 'TEXTAREA' ||
