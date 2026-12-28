@@ -2,6 +2,26 @@
 
 This project adheres to [Semantic Versioning](http://semver.org/).
 
+## 0.12.0
+
+- Added `columnsKeyUX()` to move between columns by `←` and `→`.
+- Added `focusArrowsKeyUX()` to show working arrows near the focus by CSS.
+- Added `jumpTo()` to move focus into the area opened by code.
+- Added `data-keyux-jump` to choose where the focus will jump.
+- Added `aria-busy` support to wait for loading before the jump.
+- Added focus jump after hotkey on element with `aria-controls`.
+- Added hotkeys with symbols on any keyboard layout and inside menus.
+- Added `data-keyux-hotkeys` support for elements inside the item.
+- Added `focusgroup="none"` support to `focusGroupKeyUX()`.
+- Added any focusable items to `focusGroupPolyfill()`.
+- Added arrow symbols to `getHotKeyHint()`.
+- Changed `focusGroupPolyfill()` to use native `focusgroup` if browser has it.
+- Changed `hotkeyMacCompat()` to ignore real `Ctrl` on Mac.
+- Changed hotkeys to run only once when the key is held.
+- Fixed `⌥` hotkeys on non-QWERTY layouts on Mac.
+- Fixed typing symbols by `⌥` in text fields on Mac.
+- Fixed jump taking focus back if user or page already moved it.
+
 ## 0.11.8
 
 - Fixed focus jumps stopping after 50 jumps or one missing area.
